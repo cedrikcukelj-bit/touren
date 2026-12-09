@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12506b">
+<title>Motorradtouren</title>
+<meta name="description" content="Motorradtouren auf der Karte ansehen und mit Google Maps Etappe für Etappe abfahren.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f1ea;--card:#fffdf8;--ink:#1d2327;--mute:#5d666b;--line:#ddd6c8;--blue:#12506b;--red:#d7261e;--gps:#1a73e8;--stop:#e8a400}
+@media(prefers-color-scheme:dark){:root{--bg:#13181b;--card:#1b2226;--ink:#eef1f2;--mute:#9aa6ac;--line:#2c363b;--blue:#6fb3d2}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;display:grid;grid-template-columns:400px minmax(0,1fr);overflow:hidden}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:28px}h2{font-size:24px}
+#side{overflow:auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-right:1px solid var(--line);background:var(--bg)}
+#mapwrap{position:relative;height:100%}#map{height:100%;background:#e8e2d4}
+button,.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.go{background:var(--red);border-color:var(--red);color:#fff;font:700 20px "Barlow Condensed",sans-serif;min-height:56px;width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.status{color:var(--mute);min-height:1.2em;font-size:15px}.status.err{color:var(--red)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--mute);margin:6px 0}.meta b{color:var(--ink);white-space:nowrap}
+.desc{color:var(--mute);font-size:15px;margin:0 0 8px}
+.ride{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.ride div{background:var(--bg);border-radius:10px;padding:8px;text-align:center}
+.ride b{display:block;font:700 24px "Barlow Condensed",sans-serif}.ride small{color:var(--mute)}
+.warn{background:var(--red);color:#fff;border-radius:10px;padding:8px 12px;margin-top:8px;font-weight:600}
+.tours{list-style:none;margin:8px 0 0;padding:0}
+.tours li{border-bottom:1px solid var(--line)}
+.tours a{display:block;padding:8px 0;color:var(--ink);text-decoration:none;min-height:44px}
+.tours li.on b{color:var(--red)}.tours small{display:block;color:var(--mute)}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.legs{display:grid;gap:8px}.legs a{justify-content:flex-start;text-align:left;padding:8px 12px;height:auto}
+.stops{list-style:none;margin:0;padding:0;font-size:15px}
+.stops li{display:flex;gap:8px;align-items:center;padding:3px 0}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--blue);flex:none}.dot.x{background:var(--stop)}.dot.e{background:var(--red)}
+.hint{color:var(--mute);font-size:14px}
+.hide{display:none!important}
+.fab{position:absolute;right:12px;z-index:500;width:48px;height:48px;padding:0;border-radius:50%;box-shadow:0 2px 8px #0004;font-size:20px}
+#locBtn{bottom:calc(24px + env(safe-area-inset-bottom))}#layerBtn{bottom:calc(84px + env(safe-area-inset-bottom))}
+#locBtn.on{background:var(--gps);color:#fff;border-color:var(--gps)}
+.leaflet-container{font-family:Barlow,sans-serif}
+.grab{display:none}
+@media(max-width:800px){
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+ #mapwrap{grid-row:1}
+ #side{grid-row:2;max-height:52vh;border-right:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -4px 16px #0002}
+ #side.min{max-height:none}#side.min .full{display:none}
+ .grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:-6px auto 8px;border:0;padding:0;min-height:5px}
+}
+</style>
+</head>
+<body>
+<aside id="side">
+ <button class="grab" id="grab" aria-label="Bereich ein- oder ausklappen"></button>
+ <div class="full">
+  <h1>Motorradtouren</h1>
+  <p class="hint" style="margin:4px 0 0">Tour wählen, Strecke ansehen, losfahren. Navigiert wird mit Google Maps, Etappe für Etappe ab deinem Standort.</p>
+  <div class="status" id="status">Touren werden geladen …</div>
+ </div>
+
+ <div class="card hide" id="tourCard">
+  <h2 id="tname"></h2>
+  <div class="meta" id="meta"></div>
+  <p class="desc full" id="desc"></p>
+  <div class="ride hide" id="rideBox">
+   <div><b id="rDone">–</b><small>km gefahren</small></div>
+   <div><b id="rLeft">–</b><small>km übrig</small></div>
+   <div><b id="rOff">–</b><small>m neben Route</small></div>
+  </div>
+  <div class="warn hide" id="offWarn">Du bist abseits der Route.</div>
+  <button class="pri" id="rideBtn" style="width:100%;margin-top:10px">▶ Fahren (GPS)</button>
+  <a class="btn go" id="gmBtn" target="_blank" rel="noopener" style="margin-top:10px">Navigation in Google Maps ▸</a>
+  <p class="hint" id="gmHint"></p>
+  <details class="full"><summary>Alle Etappen</summary><div class="legs" id="legs"></div></details>
+  <details class="full"><summary id="stopsSum">Wegpunkte</summary><ul class="stops" id="stops"></ul></details>
+  <div class="row full" style="margin-top:6px"><button id="gpxBtn">GPX speichern</button><button id="shareBtn">Link zur Tour kopieren</button><a class="btn" id="srcBtn" target="_blank" rel="noopener">Original</a></div>
+ </div>
+
+ <div class="full">
+  <h2 style="margin-top:20px">Alle Touren</h2>
+  <ul class="tours" id="tours"></ul>
+  <p class="hint">Tipp: Seite zum Startbildschirm hinzufügen. In Google Maps „Autobahnen vermeiden“ einschalten.</p>
+ </div>
+</aside>
+<div id="mapwrap">
+ <div id="map"></div>
+ <button class="fab" id="layerBtn" aria-label="Kartenart wechseln" title="Karte / Satellit">◩</button>
+ <button class="fab" id="locBtn" aria-label="Meinen Standort zeigen" title="Mein Standort">◎</button>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const PER_LEG=10;
+const say=(m,err)=>{const s=$('status');s.textContent=m||'';s.classList.toggle('err',!!err)};
+let tours=[],cur=null;
+const tour=()=>tours.find(t=>t.id===cur)||null;
+
+/* ---------- Geometrie ---------- */
+const R=6371000,rad=Math.PI/180;
+function hav(a,b){const dLa=(b[0]-a[0])*rad,dLo=(b[1]-a[1])*rad,h=Math.sin(dLa/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function decode(str){const p=[];let i=0,la=0,lo=0;while(i<str.length){for(const k of[0,1]){let r=0,sh=0,b;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);const d=r&1?~(r>>1):r>>1;if(k)lo+=d;else la+=d}p.push([la/1e5,lo/1e5])}return p}
+function prep(t){
+ t.pts=t.track?decode(t.track):t.stops.filter(s=>s.lat).map(s=>[s.lat,s.lon]);
+ t.cum=[0];for(let i=1;i<t.pts.length;i++)t.cum.push(t.cum[i-1]+hav(t.pts[i-1],t.pts[i]));
+ return t;
+}
+
+/* ---------- Karte ---------- */
+const map=L.map('map',{zoomControl:false}).setView([52.45,13.4],8);
+L.control.zoom({position:'topright'}).addTo(map);
+const layers=[
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'}),
+ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Bilder &copy; Esri'})
+];
+let layerIdx=0;layers[0].addTo(map);
+$('layerBtn').addEventListener('click',()=>{map.removeLayer(layers[layerIdx]);layerIdx=(layerIdx+1)%2;layers[layerIdx].addTo(map)});
+const tourLayer=L.layerGroup().addTo(map);
+
+function showTour(fit){
+ const t=tour();tourLayer.clearLayers();$('tourCard').classList.toggle('hide',!t);renderList();if(!t)return;
+ document.title=t.name+' · Motorradtouren';
+ $('tname').textContent=t.name;
+ const m=[['Länge',t.km+' km']];if(t.dauer)m.push(['Fahrzeit',t.dauer]);if(t.rundtour)m.push(['','Rundtour']);
+ const extras=t.stops.filter(s=>s.extra).length;if(extras)m.push(['Zwischenstopps',extras]);
+ $('meta').replaceChildren(...m.map(([k,v])=>{const s=document.createElement('span');s.append(k?k+' ':'');const b=document.createElement('b');b.textContent=v;s.append(b);return s}));
+ $('desc').textContent=t.beschreibung||'';
+ $('srcBtn').classList.toggle('hide',!/^https:\/\//.test(t.quelle||''));if(t.quelle)$('srcBtn').href=t.quelle;
+ L.polyline(t.pts,{color:'#fff',weight:9,opacity:.85}).addTo(tourLayer);
+ L.polyline(t.pts,{color:'#d7261e',weight:5,opacity:.95}).addTo(tourLayer);
+ t.stops.forEach((s,i)=>{if(!s.lat)return;const end=i===0||i===t.stops.length-1;
+  L.circleMarker([s.lat,s.lon],{radius:end?9:s.extra?8:4,color:'#fff',weight:2,fillColor:end?'#d7261e':s.extra?'#e8a400':'#12506b',fillOpacity:1}).bindTooltip(s.name,{permanent:!!s.extra,direction:'right'}).addTo(tourLayer)});
+ if(fit&&t.pts.length)map.fitBounds(L.latLngBounds(t.pts),{padding:[30,30]});
+ const ul=$('stops');ul.replaceChildren();
+ t.stops.forEach((s,i)=>{const li=document.createElement('li');const d=document.createElement('span');d.className='dot'+(s.extra?' x':i===0||i===t.stops.length-1?' e':'');
+  const tx=document.createElement('span');tx.textContent=s.name+(s.extra&&s.km!=null?' (bei km '+Math.round(s.km)+')':'');li.append(d,tx);ul.append(li)});
+ $('stopsSum').textContent='Wegpunkte ('+t.stops.length+')';
+ renderLegs();renderGm();
+}
+function renderList(){
+ const ul=$('tours');ul.replaceChildren();
+ for(const t of tours){const li=document.createElement('li');if(t.id===cur)li.className='on';
+  const a=document.createElement('a');a.href='#'+t.id;const b=document.createElement('b');b.textContent=t.name;const sm=document.createElement('small');
+  sm.textContent=t.km+' km'+(t.rundtour?' · Rundtour':'')+(t.dauer?' · '+t.dauer:'');a.append(b,sm);li.append(a);ul.append(li)}
+}
+
+/* ---------- Google Maps: jede Etappe ab dem eigenen Standort ---------- */
+const place=s=>s.lat!=null?s.lat+','+s.lon:s.name;
+function gmUrl(list){
+ const dest=list[list.length-1],way=list.slice(0,-1);
+ let u='https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination='+encodeURIComponent(place(dest));
+ if(way.length)u+='&waypoints='+way.map(s=>encodeURIComponent(place(s))).join('%7C');
+ return u;
+}
+function renderLegs(){
+ const t=tour(),box=$('legs');box.replaceChildren();if(!t)return;
+ for(let i=0,k=1;i<t.stops.length;i+=PER_LEG,k++){const part=t.stops.slice(i,i+PER_LEG);
+  const a=document.createElement('a');a.className='btn';a.target='_blank';a.rel='noopener';a.href=gmUrl(part);
+  a.textContent='Etappe '+k+': Mein Standort → '+part[0].name+(part.length>1?' … '+part[part.length-1].name:'');box.append(a)}
+}
+function renderGm(){
+ const t=tour(),a=$('gmBtn');if(!t)return;
+ const ahead=t.stops.filter(s=>s.km==null||s.km>progressKm+0.3);
+ const list=(riding&&ahead.length?ahead:t.stops).slice(0,PER_LEG);
+ a.href=gmUrl(list);a.textContent=riding?'Google Maps ab hier ▸':'Navigation in Google Maps ▸';
+ const last=list[list.length-1],end=last===t.stops[t.stops.length-1];
+ $('gmHint').textContent='Von deinem Standort über '+(list.length-1)+' Wegpunkte bis '+last.name+(end?'.':'. Danach hier erneut tippen (im Fahrmodus geht es mit den nächsten Punkten weiter).');
+}
+
+/* ---------- GPS / Fahrmodus ---------- */
+let watch=null,riding=false,follow=true,progressKm=0,lastIdx=0,me=null,meAcc=null,wake=null;
+function locate(pos){
+ const p=[pos.coords.latitude,pos.coords.longitude],acc=pos.coords.accuracy||30;
+ if(!me){me=L.circleMarker(p,{radius:9,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);meAcc=L.circle(p,{radius:acc,color:'#1a73e8',weight:1,fillOpacity:.12}).addTo(map)}
+ else{me.setLatLng(p);meAcc.setLatLng(p).setRadius(acc)}
+ if(follow)map.setView(p,Math.max(map.getZoom(),riding?15:13),{animate:true});
+ const t=tour();if(!riding||!t||t.pts.length<2)return;
+ const tr=t.pts,c=t.cum,kx=Math.cos(p[0]*rad)*111320,ky=110540;
+ const near=(a,b)=>{let bi=0,bd=1e12,bt=0;for(let i=Math.max(0,a);i<Math.min(tr.length-1,b);i++){
+   const ax=(tr[i][1]-p[1])*kx,ay=(tr[i][0]-p[0])*ky,dx=(tr[i+1][1]-tr[i][1])*kx,dy=(tr[i+1][0]-tr[i][0])*ky,L2=dx*dx+dy*dy;
+   const s=L2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L2)):0,d=Math.hypot(ax+s*dx,ay+s*dy);if(d<bd){bd=d;bi=i;bt=s}}return[bi,bd,bt]};
+ let [bi,bd,bt]=near(lastIdx-30,lastIdx+400);if(bd>300)[bi,bd,bt]=near(0,tr.length);
+ lastIdx=bi;progressKm=(c[bi]+bt*(c[bi+1]-c[bi]))/1000;
+ $('rDone').textContent=progressKm.toFixed(1);$('rLeft').textContent=Math.max(0,t.km-progressKm).toFixed(1);$('rOff').textContent=Math.round(bd);
+ $('offWarn').classList.toggle('hide',bd<150);renderGm();
+}
+function gpsErr(e){say(e.code===1?'Standortzugriff verweigert. Bitte in den Browser-Einstellungen erlauben.':'Kein GPS-Signal: '+e.message,true)}
+function startGps(){if(watch!==null)return;if(!navigator.geolocation){say('Dieses Gerät liefert keinen Standort.',true);return}
+ watch=navigator.geolocation.watchPosition(locate,gpsErr,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});$('locBtn').classList.add('on')}
+async function startRide(){riding=true;follow=true;lastIdx=0;progressKm=0;startGps();$('side').classList.add('min');setTimeout(()=>map.invalidateSize(),50);
+ $('rideBox').classList.remove('hide');$('rideBtn').textContent='■ Fahren beenden';try{wake=await navigator.wakeLock?.request('screen')}catch{}renderGm()}
+function stopRide(){if(riding){$('side').classList.remove('min');setTimeout(()=>map.invalidateSize(),50)}riding=false;progressKm=0;
+ $('rideBox').classList.add('hide');$('offWarn').classList.add('hide');$('rideBtn').textContent='▶ Fahren (GPS)';try{wake?.release()}catch{}wake=null;renderGm()}
+$('rideBtn').addEventListener('click',()=>riding?stopRide():startRide());
+$('locBtn').addEventListener('click',()=>{follow=true;startGps();if(me)map.setView(me.getLatLng(),Math.max(map.getZoom(),14))});
+map.on('dragstart',()=>{follow=false});
+document.addEventListener('visibilitychange',async()=>{if(riding&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock?.request('screen')}catch{}}});
+$('grab').addEventListener('click',()=>{$('side').classList.toggle('min');setTimeout(()=>map.invalidateSize(),50)});
+
+/* ---------- GPX & Teilen ---------- */
+$('gpxBtn').addEventListener('click',()=>{
+ const t=tour();if(!t)return;const x=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const g='<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Motorradtouren" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>'+x(t.name)+'</name></metadata>\n'+
+  t.stops.filter(s=>s.lat).map(s=>'<wpt lat="'+s.lat+'" lon="'+s.lon+'"><name>'+x(s.name)+'</name></wpt>').join('\n')+
+  '\n<trk><name>'+x(t.name)+'</name><trkseg>\n'+t.pts.map(p=>'<trkpt lat="'+p[0]+'" lon="'+p[1]+'"/>').join('\n')+'\n</trkseg></trk>\n</gpx>\n';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([g],{type:'application/gpx+xml'}));
+ a.download=(t.name.replace(/[^\wäöüÄÖÜß -]+/g,'').trim().replace(/\s+/g,'-')||'tour')+'.gpx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+});
+$('shareBtn').addEventListener('click',async()=>{
+ const t=tour();if(!t)return;const url=location.href.split('#')[0]+'#'+t.id;
+ try{if(navigator.share){await navigator.share({title:t.name,url});return}await navigator.clipboard.writeText(url);$('shareBtn').textContent='Link kopiert ✓'}
+ catch{$('shareBtn').textContent=url}
+ setTimeout(()=>$('shareBtn').textContent='Link zur Tour kopieren',3000);
+});
+
+/* ---------- Start ---------- */
+function pickFromHash(){const id=decodeURIComponent(location.hash.slice(1));const ok=tours.some(t=>t.id===id);cur=ok?id:(cur||tours[0]?.id||null);stopRide();showTour(true)}
+window.addEventListener('hashchange',pickFromHash);
+fetch('tours.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(list=>{
+ tours=list.map(prep);say(tours.length?'':'Noch keine Touren.');pickFromHash();
+}).catch(e=>say('Touren konnten nicht geladen werden ('+e.message+').',true));
+}
+</script>
+</body>
+</html>
