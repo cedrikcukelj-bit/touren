@@ -21,7 +21,7 @@ function Get-Dist($a1, $o1, $a2, $o2) {
 if ($Liste) { $tours | ForEach-Object { "{0} | {1} | {2} km | {3} Wegpunkte" -f $_.id, $_.name, $_.km, @($_.stops).Count }; return }
 
 if ($Tour) {
-  $tmp = Join-Path $env:TEMP 'tournav'
+  $tmp = Join-Path ([IO.Path]::GetTempPath()) 'tournav'
   $out = & (Join-Path $PSScriptRoot 'import-calimoto.ps1') -Url $Tour -OutDir $tmp
   $id = ([regex]'^OK (\S+)').Match(($out | Select-Object -Last 1)).Groups[1].Value
   if (-not $id) { throw "Import fehlgeschlagen: $out" }

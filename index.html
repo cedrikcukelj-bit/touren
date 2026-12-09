@@ -47,6 +47,11 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
 .stops li{display:flex;gap:8px;align-items:center;padding:3px 0}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--blue);flex:none}.dot.x{background:var(--stop)}.dot.e{background:var(--red)}
 .hint{color:var(--mute);font-size:14px}
+body:not(.edit) .ed{display:none!important}
+input,textarea{font:16px Barlow,sans-serif;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+textarea{resize:vertical}.field{display:grid;gap:8px}.field .row input{width:auto}
+.job{display:flex;gap:8px;align-items:center;font-size:15px;padding:6px 0;border-top:1px solid var(--line)}
+.job a{color:var(--red);font-weight:600}
 .hide{display:none!important}
 .fab{position:absolute;right:12px;z-index:500;width:48px;height:48px;padding:0;border-radius:50%;box-shadow:0 2px 8px #0004;font-size:20px}
 #locBtn{bottom:calc(24px + env(safe-area-inset-bottom))}#layerBtn{bottom:calc(84px + env(safe-area-inset-bottom))}
@@ -71,6 +76,16 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   <div class="status" id="status">Touren werden geladen …</div>
  </div>
 
+ <div class="card ed full" id="addCard">
+  <h2>Neue Tour</h2>
+  <form id="tourForm" class="row" style="margin-top:8px">
+   <input id="tourUrl" type="url" required placeholder="Calimoto-Link einfügen" style="flex:1 1 200px">
+   <button class="pri">Importieren</button>
+  </form>
+  <p class="hint">Danach öffnet sich GitHub: dort einmal auf „Create“ tippen. Nach ca. 1–2 Minuten erscheint die Tour hier von selbst.</p>
+  <div id="jobs"></div>
+ </div>
+
  <div class="card hide" id="tourCard">
   <h2 id="tname"></h2>
   <div class="meta" id="meta"></div>
@@ -87,8 +102,15 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   <h3 class="legsTitle">Etappen in Google Maps</h3>
   <div class="legs" id="legs"></div>
   <p class="hint full" style="margin-top:6px">Jede Etappe startet an deinem aktuellen Standort. Am Ende einer Etappe einfach die nächste antippen.</p>
-  <details class="full"><summary id="stopsSum">Wegpunkte</summary><ul class="stops" id="stops"></ul></details>
-  <div class="row full" style="margin-top:6px"><button id="gpxBtn">GPX speichern</button><button id="shareBtn">Link zur Tour kopieren</button><a class="btn" id="srcBtn" target="_blank" rel="noopener">Original</a></div>
+  <div class="ed full">
+   <h3 class="legsTitle">Zwischenstopp hinzufügen</h3>
+   <form id="stopForm" class="field">
+    <textarea id="stopIn" rows="2" required placeholder="Google-Maps-Link oder Ort (mehrere: einer pro Zeile)"></textarea>
+    <div class="row"><input id="stopName" placeholder="Name, z. B. Tanken (optional)" style="flex:1"><button class="pri">Hinzufügen</button></div>
+   </form>
+   <p class="hint">Ich baue den Stopp dort in die Route ein, wo der Umweg am kleinsten ist.</p>
+  </div>
+  <div class="row full" style="margin-top:6px"><button id="gpxBtn">GPX speichern</button><button id="shareBtn">Link zur Tour kopieren</button><a class="btn" id="srcBtn" target="_blank" rel="noopener">Original</a><button class="ed" id="delBtn">Tour löschen</button></div>
  </div>
 
  <div class="full">
@@ -147,10 +169,6 @@ function showTour(fit){
  t.stops.forEach((s,i)=>{if(!s.lat)return;const end=i===0||i===t.stops.length-1;
   L.circleMarker([s.lat,s.lon],{radius:end?9:s.extra?8:4,color:'#fff',weight:2,fillColor:end?'#d7261e':s.extra?'#e8a400':'#12506b',fillOpacity:1}).bindTooltip(s.name,{permanent:!!s.extra,direction:'right'}).addTo(tourLayer)});
  if(fit&&t.pts.length)map.fitBounds(L.latLngBounds(t.pts),{padding:[30,30]});
- const ul=$('stops');ul.replaceChildren();
- t.stops.forEach((s,i)=>{const li=document.createElement('li');const d=document.createElement('span');d.className='dot'+(s.extra?' x':i===0||i===t.stops.length-1?' e':'');
-  const tx=document.createElement('span');tx.textContent=s.name+(s.extra&&s.km!=null?' (bei km '+Math.round(s.km)+')':'');li.append(d,tx);ul.append(li)});
- $('stopsSum').textContent='Wegpunkte ('+t.stops.length+')';
  renderLegs();renderGm();
 }
 function renderList(){
@@ -236,12 +254,61 @@ $('shareBtn').addEventListener('click',async()=>{
  setTimeout(()=>$('shareBtn').textContent='Link zur Tour kopieren',3000);
 });
 
+/* ---------- Bearbeiten (nur auf Geräten, die einmal ?bearbeiten geöffnet haben) ---------- */
+const qs=new URLSearchParams(location.search);
+if(qs.has('bearbeiten'))localStorage.setItem('touren-edit','1');
+if(qs.has('ansehen'))localStorage.removeItem('touren-edit');
+if(qs.has('bearbeiten')||qs.has('ansehen'))history.replaceState(null,'',location.pathname+location.hash);
+const editing=localStorage.getItem('touren-edit')==='1';
+document.body.classList.toggle('edit',editing);
+const REPO=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]+'/'+(location.pathname.split('/')[1]||'touren'):'cedrikcukelj-bit/touren';
+function sendJob(title,body){
+ window.open('https://github.com/'+REPO+'/issues/new?title='+encodeURIComponent(title)+'&body='+encodeURIComponent(body),'_blank','noopener');
+ watchJobs(true);
+}
+$('tourForm').addEventListener('submit',e=>{e.preventDefault();const u=$('tourUrl').value.trim();
+ if(!/calimoto\.com\//.test(u)){say('Das ist kein Calimoto-Link.',true);return}
+ sendJob('Neue Tour',u);$('tourUrl').value='';say('GitHub geöffnet: dort auf „Create“ tippen.')});
+$('stopForm').addEventListener('submit',e=>{e.preventDefault();const t=tour();if(!t)return;
+ const lines=$('stopIn').value.split('\n').map(s=>s.trim()).filter(Boolean),nm=$('stopName').value.trim().replace(/\|/g,'');
+ if(!lines.length)return;
+ sendJob('Stopp '+t.id+' – '+t.name,(nm&&lines.length===1?nm+' | ':'')+lines.join('\n'));
+ $('stopIn').value='';$('stopName').value='';say('GitHub geöffnet: dort auf „Create“ tippen.')});
+$('delBtn').addEventListener('click',()=>{const t=tour();if(!t)return;
+ if(confirm('„'+t.name+'“ für alle löschen?'))sendJob('Löschen '+t.id+' – '+t.name,'Tour löschen: '+t.name)});
+
+// laufende Importe anzeigen; wenn einer fertig ist, Touren neu laden
+let jobTimer=null,lastOpen=-1;
+async function checkJobs(){
+ try{
+  const r=await fetch('https://api.github.com/repos/'+REPO+'/issues?state=open&per_page=20',{cache:'no-store'});if(!r.ok)return;
+  const open=(await r.json()).filter(i=>!i.pull_request),box=$('jobs');box.replaceChildren();
+  for(const i of open){const d=document.createElement('div');d.className='job';const s=document.createElement('span');s.style.flex='1';
+   s.textContent=(i.comments?'⚠ ':'⏳ ')+i.title;d.append(s);
+   const a=document.createElement('a');a.href=i.html_url;a.target='_blank';a.rel='noopener';a.textContent=i.comments?'Fehler ansehen':'läuft …';d.append(a);box.append(d)}
+  const running=open.filter(i=>!i.comments).length;
+  if(lastOpen>running)loadTours();
+  lastOpen=running;
+  if(!running&&jobTimer&&Date.now()>jobUntil){clearInterval(jobTimer);jobTimer=null}
+ }catch{}
+}
+let jobUntil=0;
+function watchJobs(fresh){if(fresh)jobUntil=Date.now()+5*60e3;checkJobs();if(!jobTimer)jobTimer=setInterval(checkJobs,15000)}
+if(editing){watchJobs(false);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')watchJobs(true)})}
+
 /* ---------- Start ---------- */
-function pickFromHash(){const id=decodeURIComponent(location.hash.slice(1));const ok=tours.some(t=>t.id===id);cur=ok?id:(cur||tours[0]?.id||null);stopRide();showTour(true)}
+function pickFromHash(){const id=decodeURIComponent(location.hash.slice(1));const ok=tours.some(t=>t.id===id);cur=ok?id:(tours.some(t=>t.id===cur)?cur:tours[0]?.id||null);stopRide();showTour(true)}
 window.addEventListener('hashchange',pickFromHash);
-fetch('tours.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(list=>{
- tours=list.map(prep);say(tours.length?'':'Noch keine Touren.');pickFromHash();
-}).catch(e=>say('Touren konnten nicht geladen werden ('+e.message+').',true));
+function loadTours(){
+ return fetch('tours.json?t='+Date.now(),{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(list=>{
+  const first=!tours.length,known=new Set(tours.map(t=>t.id));tours=list.map(prep);say(tours.length?'':'Noch keine Touren.');
+  if(first){pickFromHash();return}
+  const neu=tours.find(t=>!known.has(t.id));
+  if(neu){cur=neu.id;history.replaceState(null,'','#'+neu.id);say('Neue Tour „'+neu.name+'“ ist da.');showTour(true);return}
+  if(!tours.some(t=>t.id===cur))cur=tours[0]?.id||null;showTour(false)
+ }).catch(e=>say('Touren konnten nicht geladen werden ('+e.message+').',true));
+}
+loadTours();
 }
 </script>
 </body>
