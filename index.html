@@ -38,7 +38,11 @@ button:focus-visible,.btn:focus-visible{outline:3px solid var(--blue);outline-of
 .tours a{display:block;padding:8px 0;color:var(--ink);text-decoration:none;min-height:44px}
 .tours li.on b{color:var(--red)}.tours small{display:block;color:var(--mute)}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
-.legs{display:grid;gap:8px}.legs a{justify-content:flex-start;text-align:left;padding:8px 12px;height:auto}
+.legsTitle{font:700 18px "Barlow Condensed",sans-serif;margin:14px 0 8px}
+.legs{display:grid;gap:8px}
+.legs a{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;padding:8px 14px;min-height:56px;height:auto;background:var(--red);border-color:var(--red);color:#fff}
+.legs a b{font:700 20px "Barlow Condensed",sans-serif}.legs a span{font:500 14px Barlow,sans-serif;opacity:.92}
+.legs a.now{outline:3px solid var(--gps);outline-offset:2px}
 .stops{list-style:none;margin:0;padding:0;font-size:15px}
 .stops li{display:flex;gap:8px;align-items:center;padding:3px 0}
 .dot{width:12px;height:12px;border-radius:50%;background:var(--blue);flex:none}.dot.x{background:var(--stop)}.dot.e{background:var(--red)}
@@ -53,7 +57,7 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
  body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
  #mapwrap{grid-row:1}
  #side{grid-row:2;max-height:52vh;border-right:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -4px 16px #0002}
- #side.min{max-height:none}#side.min .full{display:none}
+ #side.min{max-height:58vh}#side.min .full{display:none}
  .grab{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:-6px auto 8px;border:0;padding:0;min-height:5px}
 }
 </style>
@@ -78,9 +82,11 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;f
   </div>
   <div class="warn hide" id="offWarn">Du bist abseits der Route.</div>
   <button class="pri" id="rideBtn" style="width:100%;margin-top:10px">▶ Fahren (GPS)</button>
-  <a class="btn go" id="gmBtn" target="_blank" rel="noopener" style="margin-top:10px">Navigation in Google Maps ▸</a>
-  <p class="hint" id="gmHint"></p>
-  <details class="full"><summary>Alle Etappen</summary><div class="legs" id="legs"></div></details>
+  <a class="btn go hide" id="gmBtn" target="_blank" rel="noopener" style="margin-top:10px">Google Maps ab hier ▸</a>
+  <p class="hint hide" id="gmHint"></p>
+  <h3 class="legsTitle">Etappen in Google Maps</h3>
+  <div class="legs" id="legs"></div>
+  <p class="hint full" style="margin-top:6px">Jede Etappe startet an deinem aktuellen Standort. Am Ende einer Etappe einfach die nächste antippen.</p>
   <details class="full"><summary id="stopsSum">Wegpunkte</summary><ul class="stops" id="stops"></ul></details>
   <div class="row full" style="margin-top:6px"><button id="gpxBtn">GPX speichern</button><button id="shareBtn">Link zur Tour kopieren</button><a class="btn" id="srcBtn" target="_blank" rel="noopener">Original</a></div>
  </div>
@@ -166,10 +172,17 @@ function renderLegs(){
  const t=tour(),box=$('legs');box.replaceChildren();if(!t)return;
  for(let i=0,k=1;i<t.stops.length;i+=PER_LEG,k++){const part=t.stops.slice(i,i+PER_LEG);
   const a=document.createElement('a');a.className='btn';a.target='_blank';a.rel='noopener';a.href=gmUrl(part);
-  a.textContent='Etappe '+k+': Mein Standort → '+part[0].name+(part.length>1?' … '+part[part.length-1].name:'');box.append(a)}
+  a.dataset.from=part[0].km??'';a.dataset.to=part[part.length-1].km??'';
+  const b=document.createElement('b');b.textContent='Etappe '+k+' ▸';
+  const s=document.createElement('span');const ex=part.filter(x=>x.extra).length;
+  s.textContent='Mein Standort → '+part[0].name+(part.length>1?' … '+part[part.length-1].name:'')+(ex?' · '+ex+' Zwischenstopp'+(ex>1?'s':''):'');
+  a.append(b,s);box.append(a)}
 }
 function renderGm(){
  const t=tour(),a=$('gmBtn');if(!t)return;
+ a.classList.toggle('hide',!riding);$('gmHint').classList.toggle('hide',!riding);
+ // im Fahrmodus die Etappe markieren, in der du gerade bist
+ for(const l of $('legs').children){const f=+l.dataset.from,to=+l.dataset.to;l.classList.toggle('now',riding&&l.dataset.to!==''&&progressKm<=to&&progressKm>=f-10)}
  const ahead=t.stops.filter(s=>s.km==null||s.km>progressKm+0.3);
  const list=(riding&&ahead.length?ahead:t.stops).slice(0,PER_LEG);
  a.href=gmUrl(list);a.textContent=riding?'Google Maps ab hier ▸':'Navigation in Google Maps ▸';
